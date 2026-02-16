@@ -1,0 +1,28 @@
+# PDF Bot — Cursor Rules
+
+## Stack & Leverage
+- **FastAPI**: API and streaming endpoints. Use its patterns; do not reinvent.
+- **Agno**: Agent, session, history, knowledge. Prefer built-ins; document any thin wrapper.
+- **NiceGUI**: Thin UI to show backend behavior; minimal logic in UI.
+- Python 3.13+, asyncio, modern typing (`list[str]`, `str | None`). Pydantic for all structured data (no raw dicts).
+
+## Structure
+- `app/api/` — endpoints; `app/agent/` — agent; `app/ui/` — UI; `app/api/models.py` — Pydantic models; `app/config.py` — config.
+- Tests: `tests/unit/`, `tests/integration/`, real sample PDFs in `tests/data/`.
+
+## Streaming & Async
+- Streaming first: agent response streamed in chunks. UI shows chunks as they arrive; non-blocking.
+- Run blocking Agno/IO in thread executors; keep async consistent.
+
+## Errors & Security
+- Validate inputs (file type, size, content). Clear messages; HTTP 400/404/413/500 where appropriate.
+- No secrets in code. `OPENAI_API_KEY` and config via `.env` only.
+
+## Testing
+- pytest, pytest_check for assertions, `pytest.raises` for expected errors.
+- Unit tests for config, agent, endpoints; integration tests for real flows (no mocks in integration).
+- Use real PDFs in `tests/data`; tests must fail loudly when behavior breaks.
+
+## Docs & Cursor
+- Docstrings for public functions/classes. README: setup, run, test, architecture, **Cursor configuration** (mandatory), trade-offs.
+- Document in README: MCP usage, linters/formatters, purpose of `.cursorrules`, what helped you move faster.
