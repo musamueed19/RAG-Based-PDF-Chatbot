@@ -79,26 +79,16 @@ How Cursor was configured for this project:
 - **Documentation indexing:** Cursor indexes the repo by default; opening the project gives the model context for paths and conventions.
 - **What helped:** Format on save + Ruff; a single `.cursorrules` file for style and architecture; real sample PDFs in `tests/data` for integration tests.
 
-## Trade-offs, Limitations, What I’d Add Next
+## Trade-offs and Limitations
 
-**Trade-offs**
+**Trade-offs (what this repo does)**
 
 - PDF ingest run in a thread to avoid event-loop conflicts with Agno.
-- PgVector for vectors (good search, needs Postgres); SQLite only for Agno session/memory.
-- SSE streaming: better UX, more careful error and framing handling.
+- PgVector for vectors; SQLite only for Agno session/memory.
+- SSE streaming for chat; errors and framing handled in the stream.
 
-**Limitations**
+**Limitations (what this repo does not do)**
 
 - No auth; session ID is not scoped to a user.
 - Uploaded PDFs stay on disk and in the knowledge base; no delete from UI.
-- No rate limiting on API.
-
-**Next**
-
-- Auth and per-user sessions.
-- PDF delete + optional cleanup of old uploads.
-- Structured logging and health checks.
-
-## License
-
-_To be determined_
+- No rate limiting on the API.

@@ -13,8 +13,8 @@ def client() -> TestClient:
 
 
 def test_root_endpoint(client: TestClient) -> None:
-    """Test that root endpoint returns correct response."""
-    response = client.get("/")
+    """Root / is NiceGUI page (HTML). API info lives at /api."""
+    response = client.get("/api")
     assert response.status_code == 200
     data = response.json()
     assert "message" in data

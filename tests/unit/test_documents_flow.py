@@ -1,12 +1,12 @@
-"""Unit tests for documents API flow (mock knowledge).
-Upload then status then list: contract prove you must. Mocks for speed; real flow in integration.
+"""Unit tests for documents API flow (mock service layer).
+Upload then status then list: contract prove you must.
 """
 
 import pytest
 import pytest_check as check
+from unittest.mock import AsyncMock, patch
+
 from fastapi.testclient import TestClient
-from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 from app.main import app
 
@@ -24,60 +24,48 @@ def sample_pdf_content() -> bytes:
 
 
 @pytest.fixture
-def mock_knowledge() -> MagicMock:
-    """Mock knowledge base for unit tests, create you must."""
-    knowledge = MagicMock()
-    mock_content = MagicMock()
-    mock_content.id = "test-content-id"
-    mock_content.metadata = {
-        "file_id": "test-file-id",
-        "filename": "test.pdf",
-        "type": "pdf",
-    }
-    knowledge.add_content = MagicMock()
-    knowledge.get_content = MagicMock(return_value=([mock_content], 1))
-    knowledge.get_content_status = MagicMock(
-        return_value=("completed", "Processing completed successfully")
-    )
-    return knowledge
+def mock_save_and_ingest():
+    """Fake save_and_ingest for documents API, return you must."""
+
+    async def _fake(*args, **kwargs):
+        return ("doc-file-id", "test.pdf", None)
+
+    return AsyncMock(side_effect=_fake)
 
 
 def test_upload_then_status_for_new_file_id_returns_404(
-    client: TestClient, sample_pdf_content: bytes, mock_knowledge
+    client: TestClient, sample_pdf_content: bytes, mock_save_and_ingest
 ) -> None:
-    """Upload returns 200; status for that file_id may be 404 until processed. With mock, no match so 404."""
-    with patch("app.services.knowledge_service.get_knowledge", return_value=mock_knowledge):
-        with patch("app.services.knowledge_service.get_pdf_reader"):
+    """Upload returns 200; status for that file_id 404 when not yet in status store."""
+    with patch("app.api.documents.save_and_ingest_pdf", mock_save_and_ingest):
+        with patch("app.api.documents.get_document_status", return_value=None):
             files = {"file": ("test.pdf", sample_pdf_content, "application/pdf")}
-            upload_response = client.post("/api/documents/pdf", files=files)
+            upload_response = client.post("/api/documents/upload", files=files)
             check.equal(upload_response.status_code, 200)
-            upload_result = upload_response.json()
-            file_id = upload_result["file_id"]
+            file_id = upload_response.json()["file_id"]
             check.is_not_none(file_id)
             status_response = client.get(f"/api/documents/status/{file_id}")
             check.equal(status_response.status_code, 404)
 
 
 def test_upload_creates_file_in_upload_dir(
-    client: TestClient, sample_pdf_content: bytes, mock_knowledge, tmp_path: Path
+    client: TestClient, sample_pdf_content: bytes, mock_save_and_ingest
 ) -> None:
-    """In uploads directory a file create the upload must."""
-    with patch("app.api.documents.UPLOAD_DIR", tmp_path):
-        with patch("app.services.knowledge_service.get_knowledge", return_value=mock_knowledge):
-            with patch("app.services.knowledge_service.get_pdf_reader"):
-                files = {"file": ("test.pdf", sample_pdf_content, "application/pdf")}
-                response = client.post("/api/documents/pdf", files=files)
-                check.equal(response.status_code, 200)
+    """Upload endpoint returns 200; save_and_ingest (in service) creates file."""
+    with patch("app.api.documents.save_and_ingest_pdf", mock_save_and_ingest):
+        files = {"file": ("test.pdf", sample_pdf_content, "application/pdf")}
+        response = client.post("/api/documents/upload", files=files)
+        check.equal(response.status_code, 200)
 
 
 def test_upload_then_list_returns_200_and_structure(
-    client: TestClient, sample_pdf_content: bytes, mock_knowledge
+    client: TestClient, sample_pdf_content: bytes, mock_save_and_ingest
 ) -> None:
     """Upload then list: 200 and uploads/total in response they must be."""
-    with patch("app.services.knowledge_service.get_knowledge", return_value=mock_knowledge):
-        with patch("app.services.knowledge_service.get_pdf_reader"):
+    with patch("app.api.documents.save_and_ingest_pdf", mock_save_and_ingest):
+        with patch("app.api.documents.list_documents", return_value=[]):
             files = {"file": ("test.pdf", sample_pdf_content, "application/pdf")}
-            upload_response = client.post("/api/documents/pdf", files=files)
+            upload_response = client.post("/api/documents/upload", files=files)
             check.equal(upload_response.status_code, 200)
             list_response = client.get("/api/documents/list")
             check.equal(list_response.status_code, 200)
@@ -88,25 +76,26 @@ def test_upload_then_list_returns_200_and_structure(
             check.is_instance(result["uploads"], list)
 
 
-def test_upload_large_pdf_returns_200(client: TestClient, mock_knowledge) -> None:
+def test_upload_large_pdf_returns_200(
+    client: TestClient, mock_save_and_ingest
+) -> None:
     """Larger PDF within limit accept the endpoint must. 200 return it shall."""
-    with patch("app.services.knowledge_service.get_knowledge", return_value=mock_knowledge):
-        with patch("app.services.knowledge_service.get_pdf_reader"):
-            large_pdf = b"%PDF-1.4\n" + b"x" * 10000 + b"\n%%EOF"
-            files = {"file": ("large.pdf", large_pdf, "application/pdf")}
-            response = client.post("/api/documents/pdf", files=files)
-            check.equal(response.status_code, 200)
+    with patch("app.api.documents.save_and_ingest_pdf", mock_save_and_ingest):
+        large_pdf = b"%PDF-1.4\n" + b"x" * 10000 + b"\n%%EOF"
+        files = {"file": ("large.pdf", large_pdf, "application/pdf")}
+        response = client.post("/api/documents/upload", files=files)
+        check.equal(response.status_code, 200)
 
 
 def test_upload_preserves_filename(
-    client: TestClient, sample_pdf_content: bytes, mock_knowledge
+    client: TestClient, sample_pdf_content: bytes, mock_save_and_ingest
 ) -> None:
     """Original filename in response preserve the endpoint must."""
-    with patch("app.services.knowledge_service.get_knowledge", return_value=mock_knowledge):
-        with patch("app.services.knowledge_service.get_pdf_reader"):
-            filename = "my-document.pdf"
-            files = {"file": (filename, sample_pdf_content, "application/pdf")}
-            response = client.post("/api/documents/pdf", files=files)
-            check.equal(response.status_code, 200)
-            result = response.json()
-            check.equal(result["filename"], filename)
+    async def _fake_name(*args, **kwargs):
+        return ("id", "my-document.pdf", None)
+
+    with patch("app.api.documents.save_and_ingest_pdf", AsyncMock(side_effect=_fake_name)):
+        files = {"file": ("my-document.pdf", sample_pdf_content, "application/pdf")}
+        response = client.post("/api/documents/upload", files=files)
+        check.equal(response.status_code, 200)
+        check.equal(response.json()["filename"], "my-document.pdf")

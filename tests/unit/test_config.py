@@ -1,6 +1,5 @@
 """Unit tests for configuration."""
 
-import os
 import pytest
 from pydantic import ValidationError
 from pydantic_settings import SettingsConfigDict
@@ -18,19 +17,16 @@ def test_settings_loads_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.debug is True
 
 
-def test_settings_defaults() -> None:
-    """Test that default values are correct."""
-    # Set required env var
-    os.environ["OPENAI_API_KEY"] = "test-key-defaults"
-
+def test_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Test that default values are correct when only required env is set."""
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-defaults")
+    # Ensure port is not set so we get config default (8111)
+    monkeypatch.delenv("PORT", raising=False)
     settings = Settings()
     assert settings.app_name == "PDF Bot"
     assert settings.app_version == "0.1.0"
     assert settings.host == "0.0.0.0"
-    assert settings.port == 8000
-
-    # Cleanup
-    del os.environ["OPENAI_API_KEY"]
+    assert settings.port == 8111
 
 
 def test_settings_missing_required_key(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,15 +51,12 @@ def test_settings_missing_required_key(monkeypatch: pytest.MonkeyPatch) -> None:
         Settings.model_config = original_config
 
 
-def test_get_settings_singleton() -> None:
+def test_get_settings_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
     """Test that get_settings returns the same instance (singleton pattern)."""
-    os.environ["OPENAI_API_KEY"] = "test-singleton-key"
-
+    monkeypatch.setenv("OPENAI_API_KEY", "test-singleton-key")
+    import app.config as config_module
+    config_module._settings = None
     settings1 = get_settings()
     settings2 = get_settings()
-
     assert settings1 is settings2
     assert id(settings1) == id(settings2)
-
-    # Cleanup
-    del os.environ["OPENAI_API_KEY"]
