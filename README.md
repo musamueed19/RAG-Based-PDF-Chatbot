@@ -69,7 +69,7 @@ follow the white rabbit
 
 **Trade-offs:** PDF ingest in a thread avoids Agno/event-loop issues but adds a small amount of glue. PgVector needs PostgreSQL; SQLite is used only for Agno session/memory. Streaming improves UX but requires careful error handling and SSE framing.
 
-## Cursor Configuration (Mandatory)
+## Cursor Configuration
 
 How Cursor was configured for this project:
 
